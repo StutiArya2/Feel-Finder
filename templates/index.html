@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FeelFinder • Facebook Comment Sentiment</title>
+  <meta name="description" content="Analyze Facebook post comments and visualize overall sentiment.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg: #0b1220;
+      --bg-2: #0e172a;
+      --card: rgba(255,255,255,0.08);
+      --text: #e6eaf2;
+      --muted: #9aa3b2;
+      --brand: #5b8cff;
+      --brand-2: #00d4ff;
+      --ok:#22c55e; --bad:#ef4444; --meh:#f59e0b;
+      --ring: rgba(91,140,255,.55);
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    [data-theme="light"]{
+      --bg:#f4f6fb; --bg-2:#ffffff; --card:#fff; --text:#0d1321; --muted:#627089; --brand:#0d63fd; --brand-2:#00bcd4; --ring:rgba(13,99,253,.3);
+      --shadow: 0 10px 30px rgba(13,19,33,.08);
+    }
+
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--text);
+      background: radial-gradient(1200px 600px at 20% -10%, rgba(91,140,255,.2), transparent 60%),
+                  radial-gradient(800px 500px at 120% 10%, rgba(0,212,255,.12), transparent 60%),
+                  linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 100%);
+      overflow-y:auto;
+    }
+
+    .container{ max-width:900px; margin:40px auto; padding:20px; }
+
+    header{
+      display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:14px;
+    }
+    .brand{
+      display:flex; align-items:center; gap:12px; font-weight:700; letter-spacing:.2px;
+    }
+    .logo{ width:40px; height:40px; border-radius:12px; background: linear-gradient(135deg, var(--brand), var(--brand-2)); box-shadow: var(--shadow); position:relative; }
+    .logo::after{content:""; position:absolute; inset:9px; border-radius:8px; background:rgba(255,255,255,.18);}
+
+    .actions{ display:flex; align-items:center; gap:10px; }
+    .btn{ background: linear-gradient(135deg, var(--brand), var(--brand-2)); color:#fff; border:0; padding:10px 14px; border-radius:10px; font-weight:600; cursor:pointer; box-shadow: var(--shadow); transition: transform .15s ease, box-shadow .2s ease; }
+    .btn:hover{ transform: translateY(-1px); box-shadow: 0 12px 34px rgba(0,0,0,.25); }
+    .btn:disabled{ opacity:.7; cursor:not-allowed; transform:none; box-shadow:var(--shadow); }
+
+    .ghost{ background:transparent; border:1px solid rgba(255,255,255,.16); color:var(--text); }
+    [data-theme="light"] .ghost{ border-color:#e6eaf2 }
+
+    .theme-toggle{ display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.15); cursor:pointer; }
+
+    main{ display:grid; grid-template-columns: 1.1fr .9fr; gap:18px; }
+    @media (max-width: 860px){ main{ grid-template-columns:1fr; } }
+
+    .card{ background:var(--card); backdrop-filter: blur(10px); border:1px solid rgba(255,255,255,.1); border-radius:16px; padding:18px; box-shadow: var(--shadow); }
+    .card h3{ margin:0 0 10px; font-size:18px; }
+
+    .input-row{ display:flex; gap:10px; }
+    .input{ flex:1; position:relative; }
+    input[type="text"]{
+      width:100%; padding:14px 16px; border-radius:12px; border:1px solid transparent; background:rgba(255,255,255,.08);
+      color:var(--text); outline:none; transition: box-shadow .2s, border-color .2s, background .2s;
+    }
+    input::placeholder{ color:var(--muted); }
+    input:focus{ border-color:var(--ring); box-shadow: 0 0 0 4px var(--ring); background:rgba(255,255,255,.12); }
+
+    .helper{ color:var(--muted); font-size:13px; margin-top:6px; }
+
+    .stats{ display:grid; grid-template-columns: repeat(3,1fr); gap:12px; margin-top:12px; }
+    .stat{ padding:14px; border-radius:12px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.08); text-align:center; }
+    .stat .label{ color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.5px; }
+    .stat .value{ font-weight:700; font-size:22px; margin-top:4px; }
+
+    .overall{ text-align:center; margin-top:6px; font-size:26px; font-weight:800; letter-spacing:.6px; }
+    .badge{ display:inline-flex; align-items:center; gap:8px; padding:8px 12px; border-radius:999px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.06); font-weight:600; }
+
+    .ok{ color:var(--ok);} .bad{ color:var(--bad);} .meh{ color:var(--meh);}
+
+    canvas{ max-width:620px; margin: 16px auto; display:block; }
+
+    .footer{ margin-top:18px; display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--muted); font-size:13px; }
+    .footer a{ color:inherit; text-decoration:none; border-bottom:1px dotted currentColor; }
+
+    dialog{ width:min(680px, 92vw); border:0; border-radius:16px; padding:0; background:var(--bg-2); color:var(--text); box-shadow: var(--shadow); }
+    dialog::backdrop{ background:rgba(0,0,0,.5); backdrop-filter: blur(2px); }
+    .modal-header{ display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid rgba(255,255,255,.12); }
+    .modal-body{ padding:16px 18px 20px; color:var(--muted); }
+
+    .spinner{ width:18px; height:18px; border:3px solid rgba(255,255,255,.35); border-top-color:#fff; border-radius:50%; animation: spin 0.8s linear infinite; display:inline-block; vertical-align:middle; }
+    @keyframes spin { to{ transform: rotate(360deg); } }
+
+    .toast{ position:fixed; right:18px; bottom:18px; background:rgba(0,0,0,.75); color:#fff; padding:12px 14px; border-radius:12px; box-shadow: var(--shadow); opacity:0; transform: translateY(8px); transition: .25s ease; }
+    .toast.show{ opacity:1; transform: translateY(0); }
+
+    .sr-only{ position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); border:0; }
+  </style>
+</head>
+<body>
+  <div class="container" id="app" data-theme="dark">
+    <header>
+      <div class="brand">
+        <div class="logo" aria-hidden="true"></div>
+        <div>
+          <div style="font-size:18px">FeelFinder</div>
+          <div style="color:var(--muted); font-size:12px; margin-top:-2px">Analyze Facebook comment sentiment</div>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="ghost theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle theme">🌙 <span class="muted">Theme</span></button>
+        <button class="ghost" id="aboutBtn" title="About this site">About</button>
+        <a class="btn" href="#" id="demoBtn" title="Try a demo link">Try Demo</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- Left: Input & Results -->
+      <section class="card">
+        <h3>Analyze a Facebook Post</h3>
+        <div class="input-row">
+          <div class="input">
+            <label for="postLink" class="sr-only">Facebook post link</label>
+            <input id="postLink" type="text" placeholder="Paste a Facebook post link or PAGEID_POSTID" autocomplete="on" />
+          </div>
+          <button id="goBtn" class="btn" style="white-space:nowrap">
+            <span class="label">Analyze Comments</span>
+          </button>
+        </div>
+        <div class="helper">Works with formats like <code>/PAGEID/posts/POSTID</code>, <code>permalink.php?story_fbid=...&id=...</code>, or a composite <code>PAGEID_POSTID</code>.</div>
+
+        <div class="overall" id="overall"><span class="badge">Overall: <span id="overallText">—</span></span></div>
+        <canvas id="pie" height="260" aria-label="Sentiment distribution pie chart" role="img"></canvas>
+
+        <div class="stats" aria-live="polite">
+          <div class="stat"><div class="label">Positive</div><div class="value ok" id="pCount">0</div></div>
+          <div class="stat"><div class="label">Negative</div><div class="value bad" id="nCount">0</div></div>
+          <div class="stat"><div class="label">Neutral</div><div class="value meh" id="zCount">0</div></div>
+        </div>
+      </section>
+
+      <!-- Right: Tips / How it works -->
+      <aside class="card">
+        <h3>How it works</h3>
+        <ol style="margin:0; padding-left:18px; line-height:1.65">
+          <li>Paste a public Facebook post link (or <em>PAGEID_POSTID</em>).</li>
+          <li>We fetch top-level comments via Graph API.</li>
+          <li>Comments are bucketed by simple keywords (demo).</li>
+          <li>We visualize the distribution for a quick pulse check.</li>
+        </ol>
+        <p class="helper" style="margin-top:10px">Tip: Use a Page access token with the correct permissions on the server. Private posts will not work.</p>
+
+        <div style="margin-top:16px; display:grid; gap:10px">
+          <button class="ghost" id="copyCurl">Copy cURL for this request</button>
+          <button class="ghost" id="resetBtn">Reset</button>
+        </div>
+      </aside>
+    </main>
+
+    <div class="footer">
+      <div>Built by <strong id="devName">Your Name</strong> • <span title="version">v1.0</span></div>
+      <div><a href="#" id="openAbout">About & Credits</a></div>
+    </div>
+  </div>
+
+  <!-- About modal -->
+  <dialog id="aboutModal" aria-labelledby="aboutTitle">
+    <div class="modal-header">
+      <h3 id="aboutTitle" style="margin:0">About FeelFinder</h3>
+      <button class="ghost" id="closeAbout">Close</button>
+    </div>
+    <div class="modal-body">
+      <p><strong>FeelFinder</strong> is a web page that allows us to see the analysis of the comments  <code>/fetch_comments</code> endpoint and renders a clean, modern UI with a sentiment pie chart and quick stats.</p>
+      <p>Frontend enhancements include a glassmorphic card layout, dark/light theme toggle, subtle motion/hover, accessible focus rings, and a responsive grid. No backend changes required.</p>
+      <p style="margin-bottom:0">Developer: <strong id="aboutDev">Your Name</strong></p>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // ====== Elements
+    const app = document.getElementById('app');
+    const btn = document.getElementById('goBtn');
+    const input = document.getElementById('postLink');
+    const pEl = document.getElementById('pCount');
+    const nEl = document.getElementById('nCount');
+    const zEl = document.getElementById('zCount');
+    const overallText = document.getElementById('overallText');
+    const themeToggle = document.getElementById('themeToggle');
+    const aboutBtn = document.getElementById('aboutBtn');
+    const openAbout = document.getElementById('openAbout');
+    const aboutModal = document.getElementById('aboutModal');
+    const closeAbout = document.getElementById('closeAbout');
+    const demoBtn = document.getElementById('demoBtn');
+    const copyCurl = document.getElementById('copyCurl');
+    const resetBtn = document.getElementById('resetBtn');
+    const toast = document.getElementById('toast');
+    const devName = document.getElementById('devName');
+    const aboutDev = document.getElementById('aboutDev');
+
+    // Customize developer name here (kept in front-end only)
+    const DEVELOPER_NAME ='Stuti | Tanay ';
+    devName.textContent = DEVELOPER_NAME;
+    aboutDev.textContent = DEVELOPER_NAME;
+
+    let pieChart;
+
+    function showToast(msg){
+      toast.textContent = msg; toast.classList.add('show');
+      setTimeout(()=> toast.classList.remove('show'), 2200);
+    }
+
+    function setLoading(isLoading){
+      if(isLoading){
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner"></span> Analyzing…';
+      }else{
+        btn.disabled = false;
+        btn.innerHTML = '<span class="label">Analyze Comments</span>';
+      }
+    }
+
+    function updateStats(dist){
+      const {positive=0, negative=0, neutral=0} = dist || {};
+      pEl.textContent = positive; nEl.textContent = negative; zEl.textContent = neutral;
+    }
+
+    function updateOverall(overall){
+      const map = { positive:['ok','POSITIVE'], negative:['bad','NEGATIVE'], neutral:['meh','NEUTRAL'] };
+      const [cls, label] = map[overall] || ['meh','—'];
+      overallText.className = cls; overallText.textContent = label;
+    }
+
+    function drawPie(dist){
+      const ctx = document.getElementById('pie').getContext('2d');
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart(ctx, {
+        type: 'pie',
+        data: {
+          labels: ['Positive','Negative','Neutral'],
+          datasets: [{
+            data: [dist.positive||0, dist.negative||0, dist.neutral||0],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { position: 'bottom', labels:{ color: getComputedStyle(app).getPropertyValue('--text') } },
+            tooltip: { callbacks: { label: (ctx)=> `${ctx.label}: ${ctx.parsed}` } }
+          }
+        }
+      });
+    }
+
+    async function analyze(){
+      const post_link = input.value.trim();
+      if(!post_link){ showToast('Paste a post link or PAGEID_POSTID.'); input.focus(); return; }
+
+      setLoading(true);
+      try{
+        const res = await fetch('/fetch_comments', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ post_link })
+        });
+        const data = await res.json();
+        if(!res.ok){ throw new Error(data.error || 'Unknown error'); }
+
+        updateOverall(data.overall_emotion);
+        updateStats(data.emotion_distribution);
+        drawPie(data.emotion_distribution || {});
+        showToast('Analysis complete');
+      }catch(err){
+        console.error(err);
+        showToast('Error: ' + (err?.message || err));
+      }finally{
+        setLoading(false);
+      }
+    }
+
+    // Theme toggle (persist to localStorage)
+    function applyTheme(t){ app.setAttribute('data-theme', t); localStorage.setItem('feelTheme', t); }
+    themeToggle.addEventListener('click', ()=>{
+      const next = app.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      applyTheme(next);
+    });
+    (function initTheme(){
+      const saved = localStorage.getItem('feelTheme');
+      if(saved) applyTheme(saved);
+    })();
+
+    // Modal wiring
+    function openModal(){ aboutModal.showModal(); }
+    function closeModal(){ aboutModal.close(); }
+    aboutBtn.addEventListener('click', openModal);
+    openAbout.addEventListener('click', (e)=>{ e.preventDefault(); openModal(); });
+    closeAbout.addEventListener('click', closeModal);
+
+    // Demo link (fill an example without calling any backend change)
+    demoBtn.addEventListener('click', (e)=>{
+      e.preventDefault();
+      input.value = '123456789012345_987654321098765';
+      showToast('Demo id filled – click Analyze');
+    });
+
+    // Copy cURL helper (uses current input)
+    copyCurl.addEventListener('click', async ()=>{
+      const post_link = input.value.trim() || 'YOUR_POST_LINK_HERE';
+      const curl = `curl -X POST http://localhost:5000/fetch_comments -H "Content-Type: application/json" -d '{"post_link":"${post_link}"}'`;
+      try{
+        await navigator.clipboard.writeText(curl);
+        showToast('cURL copied to clipboard');
+      }catch{ showToast('Could not copy'); }
+    });
+
+    resetBtn.addEventListener('click', ()=>{
+      input.value=''; updateOverall('neutral'); updateStats({positive:0,negative:0,neutral:0}); drawPie({positive:0,negative:0,neutral:0});
+    });
+
+    // Submit handlers
+    btn.addEventListener('click', analyze);
+    input.addEventListener('keydown', (e)=>{ if(e.key==='Enter') analyze(); });
+  </script>
+</body>
+</html>
